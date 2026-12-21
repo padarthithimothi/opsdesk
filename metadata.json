@@ -1,0 +1,6 @@
+{
+  "name": "OpsDesk — Smart Incident & Service Management",
+  "description": "Centralized IT incident and service management platform built with MongoDB, Express, React, and Node.js.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
