@@ -1,12 +1,12 @@
 import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import helmet from 'helmet';
-import { connectDB, disconnectDB, getDBStatus } from './server/config/db.js';
+import { connectDB, disconnectDB, getDBErrorReason, getDBStatus } from './server/config/db.js';
 import { errorHandler, notFoundHandler } from './server/middleware/errorMiddleware.js';
 import authRoutes from './server/routes/authRoutes.js';
 import dashboardRoutes from './server/routes/dashboardRoutes.js';
@@ -21,7 +21,11 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 function buildAllowedOrigins(): Set<string> {
   const origins = new Set<string>();
-  const envOrigins = [process.env.CLIENT_URL, process.env.APP_URL];
+  const envOrigins = [
+    process.env.CLIENT_URL,
+    process.env.APP_URL,
+    process.env.RENDER_EXTERNAL_URL,
+  ];
 
   for (const raw of envOrigins) {
     if (!raw) continue;
@@ -45,6 +49,17 @@ function buildAllowedOrigins(): Set<string> {
 
 const allowedOrigins = buildAllowedOrigins();
 
+function isSameOriginRequest(origin: string, hostHeader: string | undefined): boolean {
+  if (!hostHeader) return false;
+  try {
+    const parsedOrigin = new URL(origin);
+    const primaryHost = hostHeader.split(',')[0].trim().toLowerCase();
+    return parsedOrigin.host.toLowerCase() === primaryHost;
+  } catch {
+    return false;
+  }
+}
+
 async function startServer(): Promise<void> {
   await connectDB();
 
@@ -60,17 +75,22 @@ async function startServer(): Promise<void> {
     })
   );
 
-  // Explicit CORS allowlist (never wildcard '*' for authenticated APIs)
-  app.use(
-    cors({
+  // Body parsing with conservative size limits
+  app.use(express.json({ limit: '100kb' }));
+  app.use(express.urlencoded({ extended: true, limit: '100kb' }));
+
+  // Scoped CORS for /api only (static JS/CSS assets must never be blocked by API CORS)
+  app.use('/api', (req, res, next) => {
+    const hostHeader = (req.headers['x-forwarded-host'] as string | undefined) || req.headers.host;
+    const corsMiddleware = cors({
       origin(origin, callback) {
         if (!origin) {
-          // Allow same-origin requests, curl, and Postman
+          // Allow direct browser loads, curl, and Postman
           callback(null, true);
           return;
         }
         const normalized = origin.replace(/\/+$/, '');
-        if (allowedOrigins.has(normalized)) {
+        if (allowedOrigins.has(normalized) || isSameOriginRequest(normalized, hostHeader)) {
           callback(null, true);
           return;
         }
@@ -79,12 +99,9 @@ async function startServer(): Promise<void> {
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization'],
-    })
-  );
-
-  // Body parsing with conservative size limits
-  app.use(express.json({ limit: '100kb' }));
-  app.use(express.urlencoded({ extended: true, limit: '100kb' }));
+    });
+    corsMiddleware(req, res, next);
+  });
 
   // Global rate limiter for API routes
   const apiLimiter = rateLimit({
@@ -109,7 +126,34 @@ async function startServer(): Promise<void> {
         service: 'OpsDesk API',
         environment: IS_PRODUCTION ? 'production' : 'development',
         database,
+        databaseReason: getDBErrorReason(),
         timestamp: new Date().toISOString(),
+      },
+    });
+  });
+
+  // Safe manual reconnect trigger (never exposes URI or raw credentials)
+  const reconnectLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      success: false,
+      message: 'Please wait a moment before retrying the database connection.',
+    },
+  });
+  app.post('/api/health/reconnect', reconnectLimiter, async (_req, res) => {
+    if (getDBStatus() !== 'connected') {
+      await connectDB();
+    }
+    const database = getDBStatus();
+    res.status(200).json({
+      success: true,
+      message: database === 'connected' ? 'Database connected' : 'Database still disconnected',
+      data: {
+        database,
+        databaseReason: getDBErrorReason(),
       },
     });
   });

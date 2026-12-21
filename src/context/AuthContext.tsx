@@ -22,17 +22,28 @@ interface RegisterPayload {
   department?: string;
 }
 
+export type DBErrorReason =
+  | 'missing_uri'
+  | 'placeholder_uri'
+  | 'invalid_scheme'
+  | 'auth_failed'
+  | 'permission_denied'
+  | 'network'
+  | 'unknown'
+  | null;
+
 interface AuthContextValue {
   user: UserSummary | null;
   isAuthenticated: boolean;
   needsAdminSetup: boolean;
   databaseConnected: boolean;
+  databaseReason: DBErrorReason;
   checkingStatus: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
   bootstrapAdmin: (payload: RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
-  refreshSetupStatus: () => Promise<void>;
+  refreshSetupStatus: (attemptReconnect?: boolean) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -41,27 +52,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserSummary | null>(null);
   const [needsAdminSetup, setNeedsAdminSetup] = useState(false);
   const [databaseConnected, setDatabaseConnected] = useState(false);
+  const [databaseReason, setDatabaseReason] = useState<DBErrorReason>(null);
   const [checkingStatus, setCheckingStatus] = useState(true);
 
-  const refreshSetupStatus = useCallback(async () => {
+  const refreshSetupStatus = useCallback(async (attemptReconnect = false) => {
     setCheckingStatus(true);
     try {
-      const healthRes = await apiClient.get<
-        ApiResponse<{ database: string }>
-      >('/health');
+      const healthRes = attemptReconnect
+        ? await apiClient.post<ApiResponse<{ database: string; databaseReason: DBErrorReason }>>(
+            '/health/reconnect'
+          )
+        : await apiClient.get<ApiResponse<{ database: string; databaseReason: DBErrorReason }>>(
+            '/health'
+          );
       const connected = healthRes.data.data.database === 'connected';
       setDatabaseConnected(connected);
+      setDatabaseReason(healthRes.data.data.databaseReason ?? null);
 
       if (connected) {
-        const setupRes = await apiClient.get<
-          ApiResponse<{ needsAdminSetup: boolean }>
-        >('/auth/setup-status');
-        setNeedsAdminSetup(setupRes.data.data.needsAdminSetup);
+        try {
+          const setupRes = await apiClient.get<
+            ApiResponse<{ needsAdminSetup: boolean }>
+          >('/auth/setup-status');
+          setNeedsAdminSetup(setupRes.data.data.needsAdminSetup);
+        } catch (setupErr) {
+          const msg =
+            typeof setupErr === 'object' &&
+            setupErr !== null &&
+            'response' in setupErr &&
+            typeof (setupErr as { response?: { data?: { message?: string } } }).response?.data?.message === 'string'
+              ? (setupErr as { response: { data: { message: string } } }).response.data.message
+              : '';
+          if (msg.toLowerCase().includes('readwrite') || msg.toLowerCase().includes('permission')) {
+            setDatabaseConnected(false);
+            setDatabaseReason('permission_denied');
+          }
+          setNeedsAdminSetup(false);
+        }
       } else {
         setNeedsAdminSetup(false);
       }
     } catch {
       setDatabaseConnected(false);
+      setDatabaseReason('unknown');
       setNeedsAdminSetup(false);
     } finally {
       setCheckingStatus(false);
@@ -120,6 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: user !== null,
         needsAdminSetup,
         databaseConnected,
+        databaseReason,
         checkingStatus,
         login,
         register,

@@ -13,6 +13,7 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'r
     isAuthenticated,
     needsAdminSetup,
     databaseConnected,
+    databaseReason,
     checkingStatus,
     login,
     register,
@@ -146,14 +147,69 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'r
               <div className="flex items-start gap-2.5">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <div className="space-y-2">
-                  <p className="font-semibold">MongoDB connection required</p>
-                  <p className="text-xs leading-relaxed opacity-90">
-                    Add your MongoDB Atlas URI as <code className="font-mono">MONGODB_URI</code> in
-                    your environment secrets, restart the server, then click retry.
+                  <p className="font-semibold">
+                    {databaseReason === 'permission_denied'
+                      ? 'MongoDB user lacks readWrite permission'
+                      : databaseReason === 'invalid_scheme'
+                        ? 'Invalid MONGODB_URI format'
+                        : databaseReason === 'auth_failed'
+                          ? 'MongoDB authentication failed'
+                          : databaseReason === 'placeholder_uri'
+                            ? 'Replace placeholder values in MONGODB_URI'
+                            : databaseReason === 'network'
+                              ? 'Unable to reach MongoDB Atlas'
+                              : 'MongoDB connection required'}
                   </p>
+                  {databaseReason === 'permission_denied' ? (
+                    <p className="text-xs leading-relaxed opacity-90">
+                      Connected to MongoDB Atlas, but your database user is not allowed to read or
+                      write <code className="font-mono">opsdesk</code>. Open{' '}
+                      <span className="font-semibold">Atlas → Security → Database Access → Edit</span>{' '}
+                      on your user, set built-in role to{' '}
+                      <code className="font-mono">Read and write to any database</code> (or grant{' '}
+                      <code className="font-mono">readWrite</code> on{' '}
+                      <code className="font-mono">opsdesk</code>), save, wait 10 seconds, then click
+                      retry.
+                    </p>
+                  ) : databaseReason === 'invalid_scheme' ? (
+                    <p className="text-xs leading-relaxed opacity-90">
+                      Your <code className="font-mono">MONGODB_URI</code> value must start with{' '}
+                      <code className="font-mono">mongodb+srv://</code> or{' '}
+                      <code className="font-mono">mongodb://</code>. Paste only the full connection
+                      string (do not paste just a password, quotes, or{' '}
+                      <code className="font-mono">MONGODB_URI=</code> in the value field).
+                    </p>
+                  ) : databaseReason === 'auth_failed' ? (
+                    <p className="text-xs leading-relaxed opacity-90">
+                      Atlas rejected the database username or password. In MongoDB Atlas go to{' '}
+                      <span className="font-semibold">Database Access</span> (not your Atlas login),
+                      confirm the user/password, remove any <code className="font-mono">&lt; &gt;</code>{' '}
+                      brackets, and URL-encode special characters in the password (for example,{' '}
+                      <code className="font-mono">@</code> becomes <code className="font-mono">%40</code>
+                      ). Update <code className="font-mono">MONGODB_URI</code> in your environment
+                      secrets, then retry.
+                    </p>
+                  ) : databaseReason === 'placeholder_uri' ? (
+                    <p className="text-xs leading-relaxed opacity-90">
+                      Your <code className="font-mono">MONGODB_URI</code> still contains angle-bracket
+                      placeholder text such as <code className="font-mono">&lt;password&gt;</code>.
+                      Replace it with your actual Database Access credentials and retry.
+                    </p>
+                  ) : databaseReason === 'network' ? (
+                    <p className="text-xs leading-relaxed opacity-90">
+                      Check the cluster hostname and verify that{' '}
+                      <span className="font-semibold">Network Access</span> in MongoDB Atlas allows
+                      connections (e.g., <code className="font-mono">0.0.0.0/0</code> for development).
+                    </p>
+                  ) : (
+                    <p className="text-xs leading-relaxed opacity-90">
+                      Add your MongoDB Atlas URI as <code className="font-mono">MONGODB_URI</code> in
+                      your environment secrets, restart the server, then click retry.
+                    </p>
+                  )}
                   <button
                     type="button"
-                    onClick={() => void refreshSetupStatus()}
+                    onClick={() => void refreshSetupStatus(true)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-900 transition hover:bg-amber-100 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-slate-800"
                   >
                     <RefreshCw className="h-3 w-3" />

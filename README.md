@@ -4,6 +4,10 @@ OpsDesk is a full-stack **MERN (MongoDB, Express.js, React.js, Node.js)** IT inc
 
 > Developed as part of the Software Developer Intern technical assessment for **Frigga Cloud Labs**.
 
+- **Live App (Render):** https://opsdesk-rm5h.onrender.com
+- **API Health Check:** https://opsdesk-rm5h.onrender.com/api/health
+- **GitHub Repository:** https://github.com/padarthithimothi/opsdesk
+
 ---
 
 ## Problem Statement

@@ -54,6 +54,18 @@ export function errorHandler(
     const fieldName = fields[0] ?? 'field';
     statusCode = 409;
     message = `A record with this ${fieldName} already exists`;
+  } else if (
+    typeof err === 'object' &&
+    err !== null &&
+    (('code' in err && (err as MongoDuplicateKeyError).code === 13) ||
+      (err instanceof Error && err.message.includes('not allowed to do action')))
+  ) {
+    statusCode = 503;
+    message =
+      'Database user lacks readWrite permission on the opsdesk database. Grant readWrite role in MongoDB Atlas Database Access.';
+    console.error(
+      '[MongoDB] Permission denied on opsdesk database. Grant the "readWrite" role on "opsdesk" (or "readWriteAnyDatabase") in MongoDB Atlas -> Security -> Database Access.'
+    );
   } else if (err instanceof Error) {
     if (err.name === 'JsonWebTokenError') {
       statusCode = 401;
