@@ -117,9 +117,10 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'r
           </dl>
         </div>
 
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          OpsDesk · Built with MongoDB, Express, React &amp; Node.js
-        </p>
+        <div className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
+          <p>OpsDesk · Smart Incident &amp; Service Management</p>
+          <p>Designed by Padarthi Thimothi</p>
+        </div>
       </div>
 
       {/* Right Authentication Column */}
@@ -383,9 +384,10 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'r
           </div>
         </div>
 
-        <p className="text-center text-xs text-slate-500 lg:hidden dark:text-slate-400">
-          OpsDesk · Smart Incident &amp; Service Management
-        </p>
+        <div className="space-y-1 text-center text-xs text-slate-500 lg:hidden dark:text-slate-400">
+          <p>OpsDesk · Smart Incident &amp; Service Management</p>
+          <p>Designed by Padarthi Thimothi</p>
+        </div>
       </div>
     </div>
   );
